@@ -21,7 +21,7 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 
 core-gateway:
-  url: ${CORE_GATEWAY_URL:http://localhost:8089}
+  url: ${CORE_GATEWAY_URL:http://localhost:8089/core-gateway}
 #
 #eureka:
 #  instance:

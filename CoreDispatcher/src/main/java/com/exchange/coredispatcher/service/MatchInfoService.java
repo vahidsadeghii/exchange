@@ -2,6 +2,7 @@ package com.exchange.coredispatcher.service;
 
 import com.exchange.coredispatcher.client.coregateway.CoreGatewayClient;
 import com.exchange.coredispatcher.client.coregateway.MatchInfoResponse;
+import com.exchange.coredispatcher.config.feign.FeignException;
 import com.exchange.coredispatcher.dto.MatchInfo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,10 +18,23 @@ import java.util.stream.Collectors;
 public class MatchInfoService {
     private final CoreGatewayClient coreGatewayClient;
 
-    @Scheduled(fixedDelayString = "${core-dispatcher.match-info.poll-interval-ms:3600000}")
+    @Scheduled(
+            fixedDelayString = "${core-dispatcher.match-info.poll-interval-ms:3600000}"
+    )
     public void fetchMatchInfoPeriodically() {
-        List<MatchInfo> matches = getMatchInfo(100);
-        log.info("Retrieved {} match records from CoreGateway", matches.size());
+        try {
+            List<MatchInfo> matches = getMatchInfo(100);
+            log.info(
+
+                    "Retrieved {} match records from CoreGateway",
+                    matches.size()
+            );
+        } catch (FeignException | feign.FeignException e) {
+            log.error(
+                    "Failed to retrieve match info from CoreGateway",
+                    e
+            );
+        }
     }
 
     public List<MatchInfo> getMatchInfo(int maxMatches) {

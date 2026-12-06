@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-@FeignClient(name = "core-gateway", url = "${core-gateway.url:http://localhost:8089}")
+@FeignClient(name = "core-gateway", url = "${core-gateway.url:http://localhost:8089/core-gateway}")
 public interface CoreGatewayClient {
     Logger logger = LoggerFactory.getLogger(CoreGatewayClient.class);
 

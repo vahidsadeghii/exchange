@@ -30,7 +30,7 @@ public class MatchingEngineGateway {
 
     @GetMapping("/orders")
     public OrderInfoResponse getOrderInfo(@RequestParam("id") long orderId, @RequestParam("pair") String tradePair) {
-        return matchingEngineService.getOrder(orderId, com.exchange.me.sbe.TradePair.valueOf(tradePair));
+        return matchingEngineService.getOrder(orderId, TradePair.valueOf(tradePair));
     }
 
     @PostMapping("/orders")

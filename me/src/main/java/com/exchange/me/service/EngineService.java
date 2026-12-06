@@ -286,6 +286,7 @@ public class EngineService {
         synchronized (allMatches) {
             int count = Math.min(maxMatches, allMatches.size());
             List<MatchInfo> matches = new ArrayList<>(allMatches.subList(0, count));
+            //TODO: change to linkedList and remove first n elements to avoid copying the list
             allMatches.subList(0, count).clear();
             return matches;
         }
