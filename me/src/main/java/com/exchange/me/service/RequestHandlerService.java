@@ -28,7 +28,8 @@ public class RequestHandlerService {
 
     private final EngineService engineService;
 
-    public RequestHandlerService() {
+    public RequestHandlerService(EngineService engineService) {
+        this.engineService = engineService;
         putOrderDecoder = new PutOrderDecoder();
         orderInfoEncoder = new OrderInfoEncoder();
         messageHeaderEncoder = new MessageHeaderEncoder();
@@ -39,8 +40,6 @@ public class RequestHandlerService {
         marketDepthEncoder = new MarketDepthEncoder();
         takeSnapShotDecoder = new TakeSnapShotDecoder();
         takeSnapShotResponseEncoder = new TakeSnapShotResponseEncoder();
-
-        engineService = new EngineService();
     }
 
     public int handlePutOrderRequest(
@@ -65,7 +64,8 @@ public class RequestHandlerService {
                         putOrderDecoder.orderType(),
                         putOrderDecoder.marketType(),
                         putOrderDecoder.quantity(),
-                        putOrderDecoder.price());
+                        putOrderDecoder.price(),
+                        timestamp);
 
         if (order != null) {
             orderInfoEncoder
@@ -76,7 +76,6 @@ public class RequestHandlerService {
                     .userId(order.getUserId())
                     .matchStatus(order.getMatchStatus())
                     .filledQuantity(order.getQuantity() - order.getRemainingQuantity());
-            log.info("====================================================================================" + putOrderDecoder.orderId());
 
             return orderInfoEncoder.encodedLength() + messageHeaderEncoder.encodedLength();
         } else {

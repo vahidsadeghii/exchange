@@ -3,28 +3,24 @@ package com.exchange.me.domain;
 import com.exchange.me.sbe.TradeSide;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.Value;
 
-@Setter
-@Getter
+@Value
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 public class MatchInfo {
-    private String id;
-    private long executionId;
-    private long timestamp;
-    private TradeSide makerSide;
-    private long takerOrderId;
-    private long makerOrderId;
-    private long takerUserId;
-    private long makerUserId;
-    private double quantity;
-    private double price;
-    private double takerOriginalQuantity;
-    private double takerRemain;
-    private double makerOriginalQuantity;
-    private double makerRemain;
+    String id;
+    long executionId;
+    long timestamp;
+    TradeSide makerSide;
+    long takerOrderId;
+    long makerOrderId;
+    long takerUserId;
+    long makerUserId;
+    long quantity;
+    long price;
+    long takerOriginalQuantity;
+    long takerRemain;
+    long makerOriginalQuantity;
+    long makerRemain;
 }

@@ -73,8 +73,8 @@ public class CoreClusteredService implements ClusteredService {
         this.requestProcessingTimer = metrics.requestProcessingTimer;
         this.responseOfferTimer = metrics.responseOfferTimer;
 
-        RequestHandlerService requestHandlerService = new RequestHandlerService();
         engineService = new EngineService();
+        RequestHandlerService requestHandlerService = new RequestHandlerService(engineService);
         messageHeaderDecoder = new MessageHeaderDecoder();
         this.snapshotOrderEncoder = new SnapshotOrderEncoder();
         this.snapshotOrderBookEncoder = new SnapshotOrderBookEncoder();
@@ -442,8 +442,11 @@ public class CoreClusteredService implements ClusteredService {
             }
             cluster.idleStrategy().idle(fragments);
         }
-        engineService.restoreOrders(restoredOrders);
-        engineService.restoreOrderBooks(restoredOrders, bids, asks);
+        if (bids.isEmpty() && asks.isEmpty()) {
+            engineService.restoreOrders(restoredOrders);
+        } else {
+            engineService.restoreOrderBooks(restoredOrders, bids, asks);
+        }
 
         log.info("Engine snapshot restored successfully: orderCount={}", restoredOrders.size());
     }

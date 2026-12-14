@@ -1,7 +1,7 @@
 package com.exchange.me.service;
 
-
 import com.exchange.me.domain.EngineSnapshot;
+import com.exchange.me.domain.MatchInfo;
 import com.exchange.me.domain.Order;
 import com.exchange.me.domain.OrderBookDepth;
 import com.exchange.me.domain.PriceLevel;
@@ -16,22 +16,18 @@ import com.exchange.me.sbe.TradePair;
 import com.exchange.me.sbe.TradeSide;
 import lombok.extern.slf4j.Slf4j;
 
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-
+/** Owns the engine state on the clustered service thread. */
 @Slf4j
 public class EngineService {
-    private final Map<TradePair, OrderBookHandler> orderBooks = new ConcurrentHashMap<>();
+    private final Map<TradePair, OrderBookHandler> orderBooks = new EnumMap<>(TradePair.class);
+    private final OrderHandlerFactory handlerFactory = OrderHandlerFactory.createFactory();
 
     public Order createUpdateOrder(
             Long oldOrderId,
@@ -44,115 +40,70 @@ public class EngineService {
             MarketType marketType,
             long quantity,
             long price) {
+        return createUpdateOrder(oldOrderId, orderId, userId, timestamp, tradeSide, tradePair,
+                orderType, marketType, quantity, price, System.currentTimeMillis());
+    }
 
-        OrderBookHandler handler = getOrCreateBook(tradePair);
+    public Order createUpdateOrder(
+            Long oldOrderId,
+            long orderId,
+            long userId,
+            long timestamp,
+            TradeSide tradeSide,
+            TradePair tradePair,
+            OrderType orderType,
+            MarketType marketType,
+            long quantity,
+            long price,
+            long executionTimestamp) {
+        validatePair(tradePair);
+        OrderBookHandler book = oldOrderId == null
+                ? orderBooks.computeIfAbsent(tradePair, this::newBook)
+                : requireBook(tradePair);
 
-        // Cancel old order
-        if (oldOrderId != null) {
-            Optional<Order> oldOrder = handler.getOrder(oldOrderId);
-            handler.deleteOrder(System.currentTimeMillis(), oldOrder.get());
-        }
+        Order order = Order.builder()
+                .id(orderId)
+                .userId(userId)
+                .tradeSide(tradeSide)
+                .orderType(orderType)
+                .tradePair(tradePair)
+                .marketType(marketType)
+                .quantity(quantity)
+                .price(price)
+                .timestamp(timestamp)
+                .matchStatus(MatchStatus.SUBMITED)
+                .build();
 
-        // create new order
-        Order order =
-                Order.builder()
-                        .id(orderId)
-                        .userId(userId)
-                        .tradeSide(tradeSide)
-                        .orderType(orderType)
-                        .tradePair(tradePair)
-                        .marketType(marketType)
-                        .quantity(quantity)
-                        .price(price)
-                        .timestamp(timestamp)
-                        .build();
-
-        log.debug("Order created: orderId={}, tradePair={}, quantity={}, price={}",
-                orderId,
-                tradePair,
-                quantity,
-                price);
-
-        handler.matchOrder(
-                LocalDateTime.now().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), order);
-
-        order.setMatchStatus(MatchStatus.SUBMITED);
-
-        log.info("Order submitted: orderId={}, tradePair={}, matchStatus={}",
-                orderId,
-                tradePair,
-                order.getMatchStatus());
-
+        book.matchOrder(executionTimestamp, oldOrderId, order);
         return order;
     }
 
     public Order cancelOrder(long orderId, TradePair tradePair) {
-        Order order = getOrder(tradePair, orderId);
-        deleteOrder(System.currentTimeMillis(), order);
-
-        log.info("Order cancelled: orderId={}, tradePair={}", orderId, tradePair);
-        return order;
+        return requireBook(tradePair).cancelOrder(orderId);
     }
 
     public void deleteOrder(long timestamp, Order order) {
-        if (order == null) {
-            log.warn("Attempted to delete null order");
-            return;
-        }
-        TradePair tradePair = order.getTradePair();
-
-        log.debug("Deleting order: orderId={}, tradePair={}, timestamp={}", order.getId(), tradePair, timestamp);
-
-        OrderBookHandler handler = orderBooks.get(tradePair);
-
-        if (handler != null) {
-            handler.deleteOrder(timestamp, order);
-
-            log.debug("Order deleted: orderId={}, tradePair={}", order.getId(), tradePair);
-        } else {
-            log.warn("Order book not found while deleting order: orderId={}, tradePair={}", order.getId(), tradePair);
+        if (order != null) {
+            OrderBookHandler book = orderBooks.get(order.getTradePair());
+            if (book != null) {
+                book.deleteOrder(timestamp, order);
+            }
         }
     }
 
     public Order getOrder(TradePair pair, long orderId) {
-        if (pair == null) {
-            log.warn("Attempted to get order with null trade pair: orderId={}", orderId);
-            throw new InvalidTradPairException();
-        }
+        return requireBook(pair).getOrder(orderId).orElseThrow(NotFoundOrderBookHandlerException::new);
+    }
 
-        OrderBookHandler handler = orderBooks.get(pair);
-        if (handler == null) {
-            log.warn("Order book not found: tradePair={}, orderId={}", pair, orderId);
-
-            throw new NotFoundOrderBookHandlerException();
-        }
-
-        return handler.getOrder(orderId)
-                .orElseThrow(() -> {
-                    log.warn("Order not found: orderId={}, tradePair={}", orderId, pair);
-
-                    return new NotFoundOrderBookHandlerException();
-                });
+    /** Returns the fills held in memory for this pair in execution order. */
+    public List<MatchInfo> getMatchHistory(TradePair pair) {
+        OrderBookHandler book = getOrderBook(pair);
+        return book == null ? List.of() : book.getMatchHistory();
     }
 
     public OrderBookHandler.MarketDepth getMarketDepth(TradePair pair, int levels) {
-        log.debug("Getting market depth: tradePair={}, levels={}", pair, levels);
-
-        OrderBookHandler handler = orderBooks.get(pair);
-
-        if (handler == null) {
-            log.warn("Order book not found while getting market depth: tradePair={}", pair);
-            return null;
-        }
-
-        return handler != null ? handler.getMarketDepth(levels) : null;
-    }
-
-    public void resetAll() {
-        log.info("Resetting all order books: bookCount={}", orderBooks.size());
-
-        orderBooks.values().forEach(OrderBookHandler::reset);
-        log.info("All order books reset");
+        OrderBookHandler book = getOrderBook(pair);
+        return book == null ? null : book.getMarketDepth(levels);
     }
 
     public OrderBookHandler getOrderBook(TradePair pair) {
@@ -160,115 +111,107 @@ public class EngineService {
     }
 
     public OrderBookDepth getOrderBookDepth(TradePair pair, int depth) {
-        log.debug("Getting order book depth: tradePair={}, depth={}", pair, depth);
-        OrderBookHandler book = getOrderBook(pair);
-
-        if (book == null) {
-            log.warn("Order book not found: tradePair={}", pair);
+        OrderBookHandler.MarketDepth marketDepth = getMarketDepth(pair, depth);
+        if (marketDepth == null) {
             return null;
         }
-
-        List<PriceLevel> bids =
-                book.getBidsList(depth).stream()
-                        .map(level -> new PriceLevel(level.price(), level.volume(), level.orderCount()))
-                        .toList();
-
-        List<PriceLevel> asks =
-                book.getAsksList(depth).stream()
-                        .map(level -> new PriceLevel(level.price(), level.volume(), level.orderCount()))
-                        .toList();
-
-        log.debug("Order book depth retrieved: tradePair={}, depth={}, bids={}, asks={}",
-                pair,
-                depth,
-                bids.size(),
-                asks.size());
-        return new OrderBookDepth(bids, asks);
+        return new OrderBookDepth(toPriceLevels(marketDepth.bids()), toPriceLevels(marketDepth.asks()));
     }
 
-    private OrderBookHandler getOrCreateBook(TradePair pair) {
-        return orderBooks.computeIfAbsent(pair, (p) ->
-        {
-            log.info("Creating new order book: tradePair={}", p);
-            return new OrderBookHandler(p, OrderHandlerFactory.createFactory());
-        });
+    private List<PriceLevel> toPriceLevels(List<OrderBookHandler.PriceLevel> levels) {
+        return levels.stream()
+                .map(level -> new PriceLevel(level.price(), level.volume(), level.orderCount()))
+                .toList();
+    }
+
+    public void resetAll() {
+        orderBooks.values().forEach(OrderBookHandler::reset);
     }
 
     public EngineSnapshot createSnapshot() {
-        List<Order> allOrders = getAllOrders();
-
-        log.info("Engine snapshot created: orderCount={}", allOrders.size());
-        Map<TradePair, Map<Long, Deque<Order>>> bids = new TreeMap<>();
-        Map<TradePair, Map<Long, Deque<Order>>> asks = new TreeMap<>();
-        orderBooks.forEach((key, value) -> {
-            bids.put(key, value.getBids());
-            asks.put(key, value.getAsks());
+        List<Order> orders = new ArrayList<>();
+        Map<TradePair, Map<Long, Deque<Order>>> bids = new EnumMap<>(TradePair.class);
+        Map<TradePair, Map<Long, Deque<Order>>> asks = new EnumMap<>(TradePair.class);
+        orderBooks.forEach((pair, book) -> {
+            var bookBids = book.getBids();
+            var bookAsks = book.getAsks();
+            bids.put(pair, bookBids);
+            asks.put(pair, bookAsks);
+            bookBids.values().forEach(orders::addAll);
+            bookAsks.values().forEach(orders::addAll);
         });
-
-        return new EngineSnapshot(allOrders, bids, asks);
+        return new EngineSnapshot(orders, bids, asks);
     }
 
     public List<Order> getAllOrders() {
-        List<Order> allOrders = new ArrayList<>();
-        for (OrderBookHandler handler : orderBooks.values()) {
-            allOrders.addAll(handler.getAllOrders());
-        }
-
-        log.debug("Retrieved all orders: orderCount={}", allOrders.size());
-        return allOrders;
+        List<Order> orders = new ArrayList<>();
+        orderBooks.values().forEach(book -> orders.addAll(book.getAllOrders()));
+        return orders;
     }
 
     public void restoreOrders(List<Order> orders) {
-        log.info("Restoring orders: orderCount={}", orders.size());
-
-        resetAll();
-
+        Map<TradePair, OrderBookHandler> restored = new EnumMap<>(TradePair.class);
         for (Order order : orders) {
-            OrderBookHandler handler = getOrCreateBook(order.getTradePair());
-            handler.restoreOrder(order);
+            restored.computeIfAbsent(order.getTradePair(), this::newBook).restoreOrder(order);
         }
-
-        log.info("Orders restored successfully: orderCount={}, orderBookCount={}", orders.size(), orderBooks.size());
+        replaceBooks(restored);
     }
 
     public void restoreOrderBooks(List<Order> orders, Map<TradePair, Map<Long, Deque<Long>>> bids,
                                   Map<TradePair, Map<Long, Deque<Long>>> asks) {
-        resetAll();
+        Map<TradePair, Map<Long, Order>> ordersByPair = new EnumMap<>(TradePair.class);
+        for (Order order : orders) {
+            Map<Long, Order> ordersById = ordersByPair.computeIfAbsent(order.getTradePair(), pair -> new HashMap<>());
+            if (ordersById.putIfAbsent(order.getId(), order) != null) {
+                throw new IllegalArgumentException("Duplicate snapshot order: " + order.getId());
+            }
+        }
 
-        log.info("Restoring order books");
-
-        Map<Long, Order> ordersById = orders.stream().collect(Collectors.toMap(Order::getId, Function.identity()));
-
-        bids.forEach((pair, levels) -> {
-            OrderBookHandler book = getOrCreateBook(pair);
-            levels.forEach((price, orderIds) -> {
-                for (Long orderId : orderIds) {
-                    Order order = ordersById.get(orderId);
-
-                    if (order != null) {
-                        book.restoreOrder(order);
-                    } else {
-                        log.warn("Bid order not found during restore: pair={}, orderId={}", pair, orderId);
-                    }
-                }
-            });
-        });
-
-        asks.forEach((pair, levels) -> {
-            OrderBookHandler book = getOrCreateBook(pair);
-            levels.forEach((price, orderIds) -> {
-                for (Long orderId : orderIds) {
-                    Order order = ordersById.get(orderId);
-
-                    if (order != null) {
-                        book.restoreOrder(order);
-                    } else {
-                        log.warn("Ask order not found during restore: pair={}, orderId={}", pair, orderId);
-                    }
-                }
-            });
-        });
-        log.info("Order books restored successfully");
+        Map<TradePair, OrderBookHandler> restored = new EnumMap<>(TradePair.class);
+        restoreLevels(restored, ordersByPair, bids);
+        restoreLevels(restored, ordersByPair, asks);
+        replaceBooks(restored);
     }
 
+    private void restoreLevels(Map<TradePair, OrderBookHandler> restored, Map<TradePair, Map<Long, Order>> ordersByPair,
+                               Map<TradePair, Map<Long, Deque<Long>>> bookLevels) {
+        bookLevels.forEach((pair, levels) -> {
+            OrderBookHandler book = restored.computeIfAbsent(pair, this::newBook);
+            Map<Long, Order> orders = ordersByPair.getOrDefault(pair, Map.of());
+            for (Deque<Long> orderIds : levels.values()) {
+                for (long orderId : orderIds) {
+                    Order order = orders.get(orderId);
+                    if (order != null) {
+                        book.restoreOrder(order);
+                    } else {
+                        log.warn("Order not found during snapshot restore: pair={}, orderId={}", pair, orderId);
+                    }
+                }
+            }
+        });
+    }
+
+    private void replaceBooks(Map<TradePair, OrderBookHandler> restored) {
+        orderBooks.clear();
+        orderBooks.putAll(restored);
+    }
+
+    private OrderBookHandler newBook(TradePair pair) {
+        return new OrderBookHandler(pair, handlerFactory);
+    }
+
+    private OrderBookHandler requireBook(TradePair pair) {
+        validatePair(pair);
+        OrderBookHandler book = orderBooks.get(pair);
+        if (book == null) {
+            throw new NotFoundOrderBookHandlerException();
+        }
+        return book;
+    }
+
+    private void validatePair(TradePair pair) {
+        if (pair == null) {
+            throw new InvalidTradPairException();
+        }
+    }
 }
