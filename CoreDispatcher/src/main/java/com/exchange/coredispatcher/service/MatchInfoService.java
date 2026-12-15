@@ -19,16 +19,16 @@ public class MatchInfoService {
     private final CoreGatewayClient coreGatewayClient;
 
     @Scheduled(
-            fixedDelayString = "${core-dispatcher.match-info.poll-interval-ms:3600000}"
+            fixedDelayString = "${core-dispatcher.match-info.poll-interval-ms:1000}"
     )
     public void fetchMatchInfoPeriodically() {
         try {
             List<MatchInfo> matches = getMatchInfo(100);
-            log.info(
-
-                    "Retrieved {} match records from CoreGateway",
-                    matches.size()
-            );
+            if (matches.isEmpty()) {
+                log.debug("No match records available from CoreGateway");
+            } else {
+                log.info("Retrieved {} match records from CoreGateway", matches.size());
+            }
         } catch (FeignException | feign.FeignException e) {
             log.error(
                     "Failed to retrieve match info from CoreGateway",
