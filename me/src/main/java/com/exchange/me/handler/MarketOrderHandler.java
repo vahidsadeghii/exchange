@@ -1,15 +1,13 @@
 package com.exchange.me.handler;
 
-import com.exchange.me.sbe.OrderType;
-import com.exchange.me.sbe.TradeSide;
 import com.exchange.me.domain.MatchInfo;
 import com.exchange.me.domain.Order;
 import com.exchange.me.matching.MatchingContext;
 import com.exchange.me.matching.MatchingEngine;
+import com.exchange.me.sbe.OrderType;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
-
 
 @RequiredArgsConstructor
 public class MarketOrderHandler implements OrderHandler {
@@ -21,24 +19,7 @@ public class MarketOrderHandler implements OrderHandler {
     }
 
     @Override
-    public List<MatchInfo> execute(
-            long timestamp,
-            Order order,
-            MatchingContext context) {
-
-        if (order.getTradeSide() == TradeSide.BUY) {
-
-            return matchingEngine.executeBuyOrder(
-                    timestamp,
-                    order,
-                    context.getAsks(),
-                    context.getOrderIndex());
-        }
-
-        return matchingEngine.executeSellOrder(
-                timestamp,
-                order,
-                context.getBids(),
-                context.getOrderIndex());
+    public List<MatchInfo> execute(long timestamp, Order order, MatchingContext context) {
+        return matchingEngine.execute(timestamp, order, context);
     }
 }

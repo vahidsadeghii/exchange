@@ -3,31 +3,27 @@ package com.exchange.me.handler;
 import com.exchange.me.sbe.OrderType;
 import com.exchange.me.matching.MatchingEngine;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.EnumMap;
 
 public class OrderHandlerFactory {
-    private final Map<OrderType, OrderHandler> handlers;
+    private final Map<OrderType, OrderHandler> handlers = new EnumMap<>(OrderType.class);
 
     public static OrderHandlerFactory createFactory() {
-        return new OrderHandlerFactory(
-                Arrays.asList(
-                        new FokOderHandler(new MatchingEngine()),
-                        new LimitOrderHandler(new MatchingEngine()),
-                        new MarketOrderHandler(new MatchingEngine())
-                )
-        );
+        MatchingEngine matchingEngine = new MatchingEngine();
+        return new OrderHandlerFactory(List.of(
+                new FokOrderHandler(matchingEngine),
+                new LimitOrderHandler(matchingEngine),
+                new MarketOrderHandler(matchingEngine)));
     }
 
     public OrderHandlerFactory(List<OrderHandler> handlers) {
-
-        this.handlers = handlers.stream()
-                .collect(Collectors.toMap(
-                        OrderHandler::supports,
-                        Function.identity()));
+        for (OrderHandler handler : handlers) {
+            if (this.handlers.putIfAbsent(handler.supports(), handler) != null) {
+                throw new IllegalArgumentException("Duplicate handler for " + handler.supports());
+            }
+        }
     }
 
     public OrderHandler get(OrderType type) {

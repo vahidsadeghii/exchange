@@ -1,9 +1,10 @@
 package com.exchange.me.matching;
 
 
-import com.exchange.me.sbe.TradeSide;
 import com.exchange.me.domain.Order;
 import com.exchange.me.handler.OrderBookHandler;
+import com.exchange.me.sbe.TradeSide;
+import lombok.Getter;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 
+@Getter
 public class MatchingContext {
 
     private static final int QUEUE_INITIAL_CAPACITY = 100;
@@ -29,24 +31,23 @@ public class MatchingContext {
         this.orderIndex = orderIndex;
     }
 
-    public TreeMap<Long, Deque<Order>> getBids() {
-        return bids;
+    TreeMap<Long, Deque<Order>> opposingBook(TradeSide side) {
+        return side == TradeSide.BUY ? asks : bids;
     }
 
-    public TreeMap<Long, Deque<Order>> getAsks() {
-        return asks;
+    void removeFilledOrder(Deque<Order> queue) {
+        orderIndex.remove(queue.removeFirst().getId());
     }
 
-    public Map<Long, OrderBookHandler.OrderLocation> getOrderIndex() {
-        return orderIndex;
-    }
-
-    public void addOrder(Order order) {
-
+    public void addOrder(Order incoming) {
+        Order order = incoming.toBuilder().build();
+        if (orderIndex.containsKey(order.getId())) {
+            throw new IllegalArgumentException("Order already rests in the book: " + order.getId());
+        }
         TreeMap<Long, Deque<Order>> book =
                 order.getTradeSide() == TradeSide.BUY ? bids : asks;
 
-        long price = (long) order.getPrice();
+        long price = order.getPrice();
 
         Deque<Order> queue =
                 book.computeIfAbsent(price,

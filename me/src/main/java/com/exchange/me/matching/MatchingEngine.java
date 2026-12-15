@@ -1,169 +1,87 @@
 package com.exchange.me.matching;
 
-
 import com.exchange.me.domain.MatchInfo;
 import com.exchange.me.domain.Order;
-import com.exchange.me.handler.OrderBookHandler;
 import com.exchange.me.sbe.OrderType;
 import com.exchange.me.sbe.TradeSide;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 
-
-/**
- * Core matching component responsible for executing order matching logic
- * against the order book.
- *
- * <p>
- * The engine processes incoming {@link Order} objects and uses
- * {@link MatchingContext} to access the current order book state,
- * including bids, asks, and active order indexes.
- *
- * <p>
- * Each successful execution produces {@link MatchInfo} records
- * representing completed trades.
- *
- * @see MatchingContext
- * @see Order
- * @see MatchInfo
- */
+/** Executes fills in price-time order at the resting order's price. */
 public class MatchingEngine {
-
-    //Generic matching logic Limit and Market
-    public List<MatchInfo> executeBuyOrder(
-            long timestamp,
-            Order buyOrder,
-            TreeMap<Long, Deque<Order>> asks,
-            Map<Long, OrderBookHandler.OrderLocation> orderIndex) {
-
+    public List<MatchInfo> execute(long timestamp, Order incoming, MatchingContext context) {
         List<MatchInfo> matches = new ArrayList<>();
+        var opposingBook = context.opposingBook(incoming.getTradeSide());
 
-        while (!asks.isEmpty() && buyOrder.getRemainingQuantity() > 0) {
-            Map.Entry<Long, Deque<Order>> bestAsk = asks.firstEntry();
-            if (bestAsk == null) {
+        while (!opposingBook.isEmpty() && incoming.getRemainingQuantity() > 0) {
+            var level = opposingBook.firstEntry();
+            if (!crosses(incoming, level.getKey())) {
                 break;
             }
 
-            long askPrice = bestAsk.getKey();
+            Deque<Order> makers = level.getValue();
+            while (!makers.isEmpty() && incoming.getRemainingQuantity() > 0) {
+                Order maker = makers.getFirst();
+                if (maker.getRemainingQuantity() <= 0) {
+                    context.removeFilledOrder(makers);
+                    continue;
+                }
 
-            // Price check - LIMIT orders
-            if (buyOrder.getOrderType() == OrderType.LIMIT &&
-                    askPrice > buyOrder.getPrice()) {
-                break;
+                long quantity = Math.min(incoming.getRemainingQuantity(), maker.getRemainingQuantity());
+                incoming.setFilled(incoming.getFilled() + quantity);
+                maker.setFilled(maker.getFilled() + quantity);
+                matches.add(createMatch(timestamp, incoming, maker, quantity, level.getKey()));
+
+                if (maker.getRemainingQuantity() == 0) {
+                    context.removeFilledOrder(makers);
+                }
             }
 
-            Deque<Order> askList = bestAsk.getValue();
-            matchOrdersAtLevel(timestamp, buyOrder, askList, askPrice, matches, orderIndex);
-
-            if (askList.isEmpty()) {
-                asks.pollFirstEntry();
+            if (makers.isEmpty()) {
+                opposingBook.pollFirstEntry();
             }
         }
 
         return matches;
     }
 
-    // Generic matching logic - for Limit and Market
-    public List<MatchInfo> executeSellOrder(
-            long timestamp,
-            Order sellOrder,
-            TreeMap<Long, Deque<Order>> bids,
-            Map<Long, OrderBookHandler.OrderLocation> orderIndex) {
-
-        List<MatchInfo> matches = new ArrayList<>();
-
-        while (!bids.isEmpty() && sellOrder.getRemainingQuantity() > 0) {
-            Map.Entry<Long, Deque<Order>> bestBid = bids.firstEntry();
-            if (bestBid == null) {
+    public boolean canFullyFill(Order incoming, MatchingContext context) {
+        long remaining = incoming.getRemainingQuantity();
+        for (var level : context.opposingBook(incoming.getTradeSide()).entrySet()) {
+            if (!crosses(incoming, level.getKey())) {
                 break;
             }
-
-            long bidPrice = bestBid.getKey();
-
-            if (sellOrder.getOrderType() == OrderType.LIMIT &&
-                    bidPrice < sellOrder.getPrice()) {
-                break;
-            }
-
-            Deque<Order> bidList = bestBid.getValue();
-            matchOrdersAtLevel(timestamp, sellOrder, bidList, bidPrice, matches, orderIndex);
-
-            if (bidList.isEmpty()) {
-                bids.pollFirstEntry();
+            for (Order maker : level.getValue()) {
+                long available = Math.max(0, maker.getRemainingQuantity());
+                if (available >= remaining) {
+                    return true;
+                }
+                remaining -= available;
             }
         }
-
-        return matches;
+        return remaining <= 0;
     }
 
-    /**
-     * Matches orders at a specific price level
-     */
-    public void matchOrdersAtLevel(
-            long timestamp,
-            Order incomingOrder,
-            Deque<Order> levelOrders,
-            long priceLevel,
-            List<MatchInfo> matches,
-            Map<Long, OrderBookHandler.OrderLocation> orderIndex) {
-
-        while (!levelOrders.isEmpty() && incomingOrder.getRemainingQuantity() > 0) {
-            Order levelOrder = levelOrders.peek();
-            if (levelOrder == null) {
-                break;
-            }
-
-            long tradedQuantity = Math.min(
-                    incomingOrder.getRemainingQuantity(),
-                    levelOrder.getRemainingQuantity()
-            );
-
-            incomingOrder.setFilled(incomingOrder.getFilled() + tradedQuantity);
-            levelOrder.setFilled(levelOrder.getFilled() + tradedQuantity);
-
-            createMatch(timestamp, incomingOrder, levelOrder, tradedQuantity, priceLevel, matches);
-
-            if (levelOrder.getRemainingQuantity() == 0) {
-                levelOrders.poll();
-                orderIndex.remove(levelOrder.getId());
-            }
+    private boolean crosses(Order incoming, long price) {
+        if (incoming.getOrderType() == OrderType.MARKET) {
+            return true;
         }
+        return incoming.getTradeSide() == TradeSide.BUY
+                ? price <= incoming.getPrice()
+                : price >= incoming.getPrice();
     }
 
-
-    // Creates a match record
-    public void createMatch(
-            long timestamp,
-            Order incomingOrder,
-            Order levelOrder,
-            double tradedQuantity,
-            long priceLevel,
-            List<MatchInfo> matches) {
-
-        TradeSide incomingSide = incomingOrder.getTradeSide();
-        matches.add(
-                new MatchInfo(
-                        UUID.randomUUID().toString(),
-                        timestamp,
-                        System.currentTimeMillis(),
-                        incomingSide,
-                        incomingOrder.getId(),
-                        levelOrder.getId(),
-                        incomingOrder.getUserId(),
-                        levelOrder.getUserId(),
-                        tradedQuantity,
-                        priceLevel,
-                        incomingOrder.getQuantity(),
-                        incomingOrder.getRemainingQuantity(),
-                        levelOrder.getQuantity(),
-                        levelOrder.getRemainingQuantity()
-                ));
+    private MatchInfo createMatch(long timestamp, Order taker, Order maker, long quantity, long price) {
+        // Derive the same ID when the same cluster command is applied on another replica.
+        String fill = taker.getTradePair() + ":" + timestamp + ":" + taker.getId()
+                + ":" + maker.getId() + ":" + taker.getFilled();
+        String id = UUID.nameUUIDFromBytes(fill.getBytes(StandardCharsets.UTF_8)).toString();
+        return new MatchInfo(id, timestamp, timestamp, maker.getTradeSide(),
+                taker.getId(), maker.getId(), taker.getUserId(), maker.getUserId(), quantity, price,
+                taker.getQuantity(), taker.getRemainingQuantity(), maker.getQuantity(), maker.getRemainingQuantity());
     }
-
 }
-

@@ -92,11 +92,13 @@ application {
     mainClass = 'com.exchange.me.Runner'
 }
 
+def aeronJvmArgs = [
+        '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED',
+        '--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED'
+]
+
 tasks.withType(JavaExec).configureEach {
-    jvmArgs(
-            '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED',
-            '--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED'
-    )
+    jvmArgs(aeronJvmArgs)
 }
 
 tasks.withType(Test).configureEach {
@@ -108,4 +110,5 @@ tasks.withType(Test).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
+    jvmArgs(aeronJvmArgs)
 }

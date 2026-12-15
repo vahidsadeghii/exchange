@@ -1,13 +1,15 @@
 package com.exchange.me.handler;
 
-import com.exchange.me.sbe.*;
 import com.exchange.me.domain.MatchInfo;
 import com.exchange.me.domain.Order;
 import com.exchange.me.exception.InvalidTradePairException;
+import com.exchange.me.exception.NotFoundOrderBookHandlerException;
 import com.exchange.me.exception.OrderCanNotBeNullException;
 import com.exchange.me.matching.MatchingContext;
-import lombok.Getter;
+import com.exchange.me.sbe.TradePair;
+import com.exchange.me.sbe.TradeSide;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
@@ -21,16 +23,13 @@ import java.util.TreeMap;
 public class OrderBookHandler {
     private final TradePair tradePair;
 
-    @Getter
     private final TreeMap<Long, Deque<Order>> bids;
-    @Getter
     private final TreeMap<Long, Deque<Order>> asks;
     private final Map<Long, OrderLocation> orderIndex;
 
     private final MatchingContext matchingContext;
     private final OrderHandlerFactory handlerFactory;
-
-    private long updateTime;
+    private final List<MatchInfo> matchHistory = new ArrayList<>();
 
     public OrderBookHandler(
             TradePair tradePair,
@@ -59,66 +58,68 @@ public class OrderBookHandler {
 
     }
 
-    public List<MatchInfo> matchOrder(
-            long timestamp,
-            Order incomingOrder) {
+    public List<MatchInfo> matchOrder(long timestamp, Order incomingOrder) {
+        return matchOrder(timestamp, null, incomingOrder);
+    }
 
-        updateTime = timestamp;
+    public List<MatchInfo> matchOrder(long timestamp, Long oldOrderId, Order incomingOrder) {
+        validatePair(incomingOrder);
+        OrderHandler handler = handlerFactory.get(incomingOrder.getOrderType());
+        handler.validate(incomingOrder);
 
-        if (incomingOrder == null) {
-            throw new OrderCanNotBeNullException();
+        long incomingId = incomingOrder.getId();
+        if ((oldOrderId == null || oldOrderId != incomingId) && orderIndex.containsKey(incomingId)) {
+            throw new IllegalArgumentException("Order already rests in the book: " + incomingId);
         }
 
-        if (!tradePair.equals(incomingOrder.getTradePair())) {
-            throw new InvalidTradePairException();
+        if (oldOrderId != null) {
+            cancelOrder(oldOrderId);
         }
 
-        return handlerFactory
-                .get(incomingOrder.getOrderType())
-                .execute(
-                        timestamp,
-                        incomingOrder,
-                        matchingContext);
+        List<MatchInfo> fills = handler.execute(timestamp, incomingOrder, matchingContext);
+        if (!fills.isEmpty()) {
+            matchHistory.addAll(fills);
+        }
+        return fills;
+    }
+
+    public List<MatchInfo> getMatchHistory() {
+        return List.copyOf(matchHistory);
+    }
+
+    public Order cancelOrder(long orderId) {
+        return removeOrder(orderId).orElseThrow(NotFoundOrderBookHandlerException::new);
     }
 
     public void deleteOrder(long timestamp, Order order) {
+        removeOrder(order.getId());
+    }
 
-        updateTime = timestamp;
-
-        OrderLocation location = orderIndex.remove(order.getId());
-
+    private Optional<Order> removeOrder(long orderId) {
+        OrderLocation location = orderIndex.remove(orderId);
         if (location == null) {
-            return;
+            return Optional.empty();
         }
 
-        TreeMap<Long, Deque<Order>> book =
-                location.side == TradeSide.BUY ? bids : asks;
-
-        Deque<Order> queue = book.get((long) location.price);
-
-        if (queue != null) {
-
-            queue.remove(location.order);
-
-            if (queue.isEmpty()) {
-                book.remove((long) location.price);
-            }
+        TreeMap<Long, Deque<Order>> book = location.side() == TradeSide.BUY ? bids : asks;
+        Deque<Order> queue = book.get(location.price());
+        queue.remove(location.order());
+        if (queue.isEmpty()) {
+            book.remove(location.price());
         }
+        return Optional.of(location.order());
     }
 
     public Optional<Order> getOrder(long orderId) {
-
-        OrderLocation location = orderIndex.get(orderId);
-
-        return Optional.ofNullable(
-                location != null ? location.order : null);
+        return Optional.ofNullable(orderIndex.get(orderId))
+                .map(location -> location.order().toBuilder().build());
     }
 
     public void reset() {
-
         bids.clear();
         asks.clear();
         orderIndex.clear();
+        matchHistory.clear();
     }
 
     public Long getBestBid() {
@@ -188,18 +189,29 @@ public class OrderBookHandler {
     }
 
     public List<Order> getAllOrders() {
-        List<Order> orders = new ArrayList<>();
-
-        for (Deque<Order> queue : bids.values()) {
-            orders.addAll(queue);
-        }
-
-        for (Deque<Order> queue : asks.values()) {
-            orders.addAll(queue);
-        }
+        List<Order> orders = new ArrayList<>(orderIndex.size());
+        bids.values().forEach(queue -> queue.forEach(order -> orders.add(order.toBuilder().build())));
+        asks.values().forEach(queue -> queue.forEach(order -> orders.add(order.toBuilder().build())));
         return orders;
     }
 
+    public TreeMap<Long, Deque<Order>> getBids() {
+        return copyLevels(bids);
+    }
+
+    public TreeMap<Long, Deque<Order>> getAsks() {
+        return copyLevels(asks);
+    }
+
+    private TreeMap<Long, Deque<Order>> copyLevels(TreeMap<Long, Deque<Order>> book) {
+        TreeMap<Long, Deque<Order>> copy = new TreeMap<>(book.comparator());
+        book.forEach((price, queue) -> {
+            Deque<Order> orders = new ArrayDeque<>(queue.size());
+            queue.forEach(order -> orders.addLast(order.toBuilder().build()));
+            copy.put(price, orders);
+        });
+        return copy;
+    }
 
     public record OrderLocation(
             long price,
@@ -219,19 +231,17 @@ public class OrderBookHandler {
     }
 
     public void restoreOrder(Order order) {
+        validatePair(order);
+        matchingContext.addOrder(order);
+    }
+
+    private void validatePair(Order order) {
         if (order == null) {
             throw new OrderCanNotBeNullException();
         }
-        if (!tradePair.equals(order.getTradePair())) {
+        if (tradePair != order.getTradePair()) {
             throw new InvalidTradePairException();
         }
-
-        TreeMap<Long, Deque<Order>> book = order.getTradeSide() == TradeSide.BUY ? bids : asks;
-
-        Deque<Order> ordersAtPrice = book.computeIfAbsent(order.getPrice(), price -> new java.util.ArrayDeque<>());
-        ordersAtPrice.addLast(order);
-
-        orderIndex.put(order.getId(), new OrderLocation(order.getPrice(), order.getTradeSide(), order));
     }
 
 }
