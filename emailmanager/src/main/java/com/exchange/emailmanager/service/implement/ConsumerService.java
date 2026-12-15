@@ -137,7 +137,7 @@ public class ConsumerService {
 
         try {
             log.info("CHANGE EMAIL VERIFY CODE MESSAGE RECEIVED: {}", message);
-            ChangeEmail changeEmail = objectMapper.readValue(message, ChangeEmail.class;
+            ChangeEmail changeEmail = objectMapper.readValue(message, ChangeEmail.class);
             emailSenderService.changeEmailVerifyCode(changeEmail.email(), changeEmail.message());
 
         } catch (Exception e) {
