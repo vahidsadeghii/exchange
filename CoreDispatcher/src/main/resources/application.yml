@@ -15,21 +15,21 @@ spring:
 
   kafka:
     consumer:
-      group-id: profile
+      group-id: core-dispatcher
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 
 core-gateway:
   url: ${CORE_GATEWAY_URL:http://localhost:8089/core-gateway}
-#
-#eureka:
-#  instance:
-#    metadata-map:
-#      prometheus.path: /profile/actuator/prometheus
-#      context.path: /profile
 
 
+custom-config:
+  kafka:
+    event-output-message:
+      topic: event-topic
+    match-info-output-message:
+      topic: match-info-topic
 
 springdoc:
   swagger-ui:

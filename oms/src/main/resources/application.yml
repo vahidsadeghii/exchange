@@ -73,3 +73,9 @@ resilience4j:
         base-config: default
       wallet-instance:
         base-config: default
+
+
+custom-config:
+  kafka:
+    match-info-input-message:
+      topic: match-info-topic
