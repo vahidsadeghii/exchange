@@ -14,7 +14,15 @@ public interface OrderService {
 
     Order getOrder(long orderId);
 
-    void matchEngineStatus(long orderId, long userId, MatchEventStatus matchEngineStatus);
+    void matchEngineStatus(
+            long takerOrderId,
+            long takerUserId,
+            long makerOrderId,
+            long makerUserId,
+            double takerRemain,
+            double makerRemain,
+            MatchStatus matchEngineStatus
+    );
 
     OrderBookDepth getOrderBookDepth(TradePair pair, int depth);
 

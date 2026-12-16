@@ -2,6 +2,7 @@ package com.exchange.coredispatcher.service;
 
 import com.exchange.coredispatcher.client.coregateway.CoreGatewayClient;
 import com.exchange.coredispatcher.client.coregateway.MatchInfoResponse;
+import com.exchange.coredispatcher.domain.MatchStatus;
 import com.exchange.coredispatcher.dto.MatchInfo;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 class MatchInfoServiceTest {
     private final CoreGatewayClient coreGatewayClient = mock(CoreGatewayClient.class);
-    private final MatchInfoService matchInfoService = new MatchInfoService(coreGatewayClient);
+    private final MatchInfoService matchInfoService = new MatchInfoService(coreGatewayClient, null);
 
     @Test
     void fetchesAndMapsMatchInfoFromCoreGateway() {
@@ -33,7 +34,8 @@ class MatchInfoServiceTest {
                 8.0,
                 3.5,
                 6.0,
-                1.5
+                1.5,
+                MatchStatus.SUBMITED
         );
         when(coreGatewayClient.getMatchInfo(100)).thenReturn(List.of(response));
 
@@ -54,7 +56,8 @@ class MatchInfoServiceTest {
                 8.0,
                 3.5,
                 6.0,
-                1.5
+                1.5,
+                MatchStatus.SUBMITED
         ), matches.getFirst());
         verify(coreGatewayClient).getMatchInfo(100);
     }

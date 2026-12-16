@@ -1,6 +1,7 @@
 package com.exchange.coregateway.dto;
 
 import com.exchange.me.sbe.TradeSide;
+import com.exchange.me.sbe.MatchStatus;
 import lombok.*;
 
 @Setter
@@ -23,4 +24,5 @@ public class MatchInfoResponse {
     private double takerRemain;
     private double makerOriginalQuantity;
     private double makerRemain;
+    private MatchStatus matchStatus;
 }

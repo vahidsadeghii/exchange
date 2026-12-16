@@ -1,6 +1,6 @@
 package com.exchange.oms.domain;
 
-public enum MatchEventStatus {
+public enum MatchStatus {
     SUBMITED("SUBMITED"),
     FILLED("FILLED"),
     CANCELED("CANCELED"),
@@ -8,7 +8,7 @@ public enum MatchEventStatus {
 
     private String enumValue;
 
-    MatchEventStatus(String enumValue){
+    MatchStatus(String enumValue){
         this.enumValue = enumValue;
     }
 

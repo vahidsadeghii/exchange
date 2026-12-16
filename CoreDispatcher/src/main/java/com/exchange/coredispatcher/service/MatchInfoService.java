@@ -88,7 +88,8 @@ public class MatchInfoService {
                 response.takerOriginalQuantity(),
                 response.takerRemain(),
                 response.makerOriginalQuantity(),
-                response.makerRemain()
+                response.makerRemain(),
+                response.matchStatus()
         );
     }
 }

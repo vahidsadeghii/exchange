@@ -1,5 +1,8 @@
 package com.exchange.coredispatcher.dto;
 
+
+import com.exchange.coredispatcher.domain.MatchStatus;
+
 public record MatchInfo(
         String id,
         long executionId,
@@ -14,6 +17,7 @@ public record MatchInfo(
         double takerOriginalQuantity,
         double takerRemain,
         double makerOriginalQuantity,
-        double makerRemain
+        double makerRemain,
+       MatchStatus matchEventStatus
 ) {
 }

@@ -36,3 +36,5 @@ media-driver/cnc.dat
 cluster-data/**
 /.run/**
 /cluster-data-me/**
+/media-driver/publications/**
+

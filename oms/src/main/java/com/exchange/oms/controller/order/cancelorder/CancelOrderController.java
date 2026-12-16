@@ -1,7 +1,6 @@
 package com.exchange.oms.controller.order.cancelorder;
 
 
-import com.exchange.oms.config.security.OnlineUser;
 import com.exchange.oms.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,7 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CancelOrderController {
     private final OrderService orderService;
-    private final OnlineUser onlineUser;
 
 
     @DeleteMapping(value = "${api.prefix.secure}/order")

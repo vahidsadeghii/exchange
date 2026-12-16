@@ -309,7 +309,8 @@ public class RequestHandlerService {
                     .makerOriginalQuantity(match.getMakerOriginalQuantity())
                     .makerRemain(match.getMakerRemain())
                     .matchIdMostSignificantBits(matchId.getMostSignificantBits())
-                    .matchIdLeastSignificantBits(matchId.getLeastSignificantBits());
+                    .matchIdLeastSignificantBits(matchId.getLeastSignificantBits())
+                    .matchStatus(match.getMatchStatus());
         }
 
         return matchesResponseEncoder.encodedLength()

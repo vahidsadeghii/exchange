@@ -572,7 +572,8 @@ public class Client implements EgressListener, AutoCloseable {
                                 match.takerOriginalQuantity(),
                                 match.takerRemain(),
                                 match.makerOriginalQuantity(),
-                                match.makerRemain()));
+                                match.makerRemain(),
+                                match.matchStatus()));
                     }
                     future.complete(new MatchInfoResponseList(matches));
                 }

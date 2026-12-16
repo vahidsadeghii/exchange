@@ -2,6 +2,7 @@ package com.exchange.me.matching;
 
 import com.exchange.me.domain.MatchInfo;
 import com.exchange.me.domain.Order;
+import com.exchange.me.sbe.MatchStatus;
 import com.exchange.me.sbe.OrderType;
 import com.exchange.me.sbe.TradeSide;
 
@@ -82,6 +83,6 @@ public class MatchingEngine {
         String id = UUID.nameUUIDFromBytes(fill.getBytes(StandardCharsets.UTF_8)).toString();
         return new MatchInfo(id, timestamp, timestamp, maker.getTradeSide(),
                 taker.getId(), maker.getId(), taker.getUserId(), maker.getUserId(), quantity, price,
-                taker.getQuantity(), taker.getRemainingQuantity(), maker.getQuantity(), maker.getRemainingQuantity());
+                taker.getQuantity(), taker.getRemainingQuantity(), maker.getQuantity(), maker.getRemainingQuantity(), MatchStatus.SUBMITED);
     }
 }

@@ -1,5 +1,6 @@
 package com.exchange.coresdk.domain;
 
+import com.exchange.me.sbe.MatchStatus;
 import com.exchange.me.sbe.TradeSide;
 
 public record MatchInfoResponse(
@@ -16,6 +17,7 @@ public record MatchInfoResponse(
         double takerOriginalQuantity,
         double takerRemain,
         double makerOriginalQuantity,
-        double makerRemain
+        double makerRemain,
+        MatchStatus matchStatus
 ) {
 }

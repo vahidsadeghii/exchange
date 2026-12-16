@@ -1,5 +1,9 @@
 package com.exchange.coredispatcher.client.coregateway;
 
+
+import com.exchange.coredispatcher.domain.MatchStatus;
+import org.springframework.beans.factory.config.YamlProcessor;
+
 public record MatchInfoResponse(
         String id,
         long executionId,
@@ -14,6 +18,7 @@ public record MatchInfoResponse(
         double takerOriginalQuantity,
         double takerRemain,
         double makerOriginalQuantity,
-        double makerRemain
+        double makerRemain,
+        MatchStatus matchStatus
 ) {
 }

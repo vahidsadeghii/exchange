@@ -17,6 +17,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdAndStatus(Long orderId, OrderStatus orderStatus);
 
-    Optional<Order> findByOrderIdAndTradePair(long orderId, TradePair pair);
+    Optional<Order> findByIdAndUserId(Long orderId, Long userId);
+
+    Optional<Order> findByIdAndTradePair(Long orderId, TradePair pair);
 
 }

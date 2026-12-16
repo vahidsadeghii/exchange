@@ -135,7 +135,8 @@ public class MatchingEngineService {
                             match.takerOriginalQuantity(),
                             match.takerRemain(),
                             match.makerOriginalQuantity(),
-                            match.makerRemain()))
+                            match.makerRemain(),
+                            match.matchStatus()))
                     .toList();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

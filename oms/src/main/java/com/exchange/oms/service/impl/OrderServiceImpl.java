@@ -92,11 +92,35 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public void matchEngineStatus(long orderId, long userId, MatchEventStatus matchEngineStatus) {
+    public void matchEngineStatus(long takerOrderId, long takerUserId, long makerOrderId,
+            long makerUserId, double takerRemain, double makerRemain, MatchStatus matchEngineStatus) {
+        Order takerOrder = orderRepository.findByIdAndUserId(takerOrderId, takerUserId)
+                .orElseThrow(NotFoundException::new);
+        Order makerOrder = orderRepository.findByIdAndUserId(makerOrderId, makerUserId)
+                .orElseThrow(NotFoundException::new);
 
-        // TODO: Should we check if the order has exceeded the expiration period here?
-        Order order = orderRepository.findById(orderId).orElseThrow(NotFoundException::new);
+        updateMatchStatus(takerOrder, takerRemain, matchEngineStatus);
+        updateMatchStatus(makerOrder, makerRemain, matchEngineStatus);
+    }
+
+    private void updateMatchStatus(Order order, double remainingQuantity, MatchStatus matchEngineStatus) {
+        if (order.getStatus() != OrderStatus.NEW && order.getStatus() != OrderStatus.PARIAL_FILL) {
+            log.warn("Ignoring match engine status update for terminal order: orderId={}, status={}",
+                    order.getId(), order.getStatus());
+            return;
+        }
+
         order.setMatchEngineStatus(matchEngineStatus);
+
+        if (matchEngineStatus == MatchStatus.CANCELED) {
+            order.setStatus(OrderStatus.CANCELED);
+        } else if (matchEngineStatus == MatchStatus.REJECTED) {
+            order.setStatus(OrderStatus.REJECTED);
+        } else if (matchEngineStatus == MatchStatus.FILLED || remainingQuantity <= 0) {
+            order.setStatus(OrderStatus.FILLED);
+        } else {
+            order.setStatus(OrderStatus.PARIAL_FILL);
+        }
     }
 
     @Override
@@ -110,7 +134,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Optional<Order> findByOrderIdAndTradePair(long orderId, TradePair pair) {
-        return orderRepository.findByOrderIdAndTradePair(orderId, pair);
+        return orderRepository.findByIdAndTradePair(orderId, pair);
     }
 
 

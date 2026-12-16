@@ -1,5 +1,6 @@
 package com.exchange.me.domain;
 
+import com.exchange.me.sbe.MatchStatus;
 import com.exchange.me.sbe.TradeSide;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,4 +24,6 @@ public class MatchInfo {
     long takerRemain;
     long makerOriginalQuantity;
     long makerRemain;
+    MatchStatus matchStatus;
+
 }

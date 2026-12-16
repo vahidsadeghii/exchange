@@ -160,7 +160,6 @@
 
     <sbe:message name="MatchesResponse" id="111" description="Pending matches response">
         <field name="correlationId" id="1" type="uint64"/>
-
         <group name="matches" id="2" dimensionType="groupSizeEncoding">
             <field name="timestamp" id="1" type="int64"/>
             <field name="executionId" id="2" type="uint64"/>
@@ -177,6 +176,7 @@
             <field name="makerRemain" id="13" type="double"/>
             <field name="matchIdMostSignificantBits" id="14" type="uint64"/>
             <field name="matchIdLeastSignificantBits" id="15" type="uint64"/>
+            <field name="MatchStatus" id="16" type="matchStatus"/>
         </group>
     </sbe:message>
 

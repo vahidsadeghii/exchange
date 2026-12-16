@@ -39,7 +39,7 @@ public class Order {
 
     private BigDecimal price;
 
-    private MatchEventStatus matchEngineStatus;
+    private MatchStatus matchEngineStatus;
 
     private Long expireDays;
 

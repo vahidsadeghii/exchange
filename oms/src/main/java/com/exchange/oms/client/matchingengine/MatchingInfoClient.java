@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(
         name = "core-gateway",
-        url = "http://localhost:8089"
+        url = "${CORE_GATEWAY_URL:http://localhost:8089/core-gateway}"
 )
 public interface MatchingInfoClient {
 
@@ -35,7 +35,7 @@ public interface MatchingInfoClient {
     }
 
 
-    @PostMapping("/_api/v1/order")
+    @PostMapping("/api/v1/me/orders")
     @CircuitBreaker(name = "me-instance", fallbackMethod = "createOrderMatchingEngineFallback")
     @Retry(name = "me-instance")
     MatchEngineResponse createOrderMatchingEngine(@RequestBody CreateUpdateOrderRequestClient request);

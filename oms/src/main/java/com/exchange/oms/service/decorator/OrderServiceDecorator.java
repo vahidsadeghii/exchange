@@ -79,10 +79,26 @@ public class OrderServiceDecorator implements OrderService {
     }
 
     @Override
-    public void matchEngineStatus(long orderId, long userId, MatchEventStatus matchEngineStatus) {
-        notFoundOrderId(orderId);
-        orderService.matchEngineStatus(orderId, userId, matchEngineStatus);
-
+    public void matchEngineStatus(
+            long takerOrderId,
+            long takerUserId,
+            long makerOrderId,
+            long makerUserId,
+            double takerRemain,
+            double makerRemain,
+            MatchStatus matchEngineStatus
+    ) {
+        notFoundOrderId(takerOrderId);
+        notFoundOrderId(makerOrderId);
+        orderService.matchEngineStatus(
+                takerOrderId,
+                takerUserId,
+                makerOrderId,
+                makerUserId,
+                takerRemain,
+                makerRemain,
+                matchEngineStatus
+        );
     }
 
     @Override

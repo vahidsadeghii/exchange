@@ -1,7 +1,7 @@
 package com.exchange.oms.service.impl;
 
 
-import com.exchange.oms.domain.MatchEngineUpdate;
+import com.exchange.oms.domain.MatchInfo;
 import com.exchange.oms.service.OrderService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -17,19 +17,22 @@ public class ConsumerService {
     private final ObjectMapper objectMapper;
 
 
-    @KafkaListener(topics = "${custom-config.kafka.me-create-update-input-message.topic}",
-            groupId = "oms-group")
+    @KafkaListener(topics = "${custom-config.kafka.match-info-input-message.topic}")
     public void saveUpdateMatchEngineEvent(String message) {
         try {
-            log.info("EMAIL CONSUMER RECEIVED: {}", message);
+            log.info("MATCH INFO CONSUMER RECEIVED: {}", message);
 
-            MatchEngineUpdate matchEngineEvent =
-                    objectMapper.readValue(message, MatchEngineUpdate.class);
+            MatchInfo matchInfo =
+                    objectMapper.readValue(message, MatchInfo.class);
 
             orderService.matchEngineStatus(
-                    matchEngineEvent.orderId(),
-                    matchEngineEvent.userId(),
-                    matchEngineEvent.status()
+                    matchInfo.takerOrderId(),
+                    matchInfo.takerUserId(),
+                    matchInfo.makerOrderId(),
+                    matchInfo.makerUserId(),
+                    matchInfo.takerRemain(),
+                    matchInfo.makerRemain(),
+                    matchInfo.matchStatus()
             );
 
         } catch (Exception e) {
@@ -38,7 +41,6 @@ public class ConsumerService {
         }
     }
 }
-
 
 
 
